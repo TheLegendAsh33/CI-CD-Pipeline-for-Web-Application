@@ -1,0 +1,41 @@
+name: Development Pipeline
+
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: ./.github/workflows/reusable-ci.yml
+
+  security:
+    uses: ./.github/workflows/reusable-security.yml
+
+  deploy:
+    if: github.event_name == 'push'
+    needs:
+      - ci
+      - security
+    uses: ./.github/workflows/reusable-deploy.yml
+    with:
+      environment-name: development
+      aws-region: ${{ vars.AWS_REGION }}
+      aws-role-to-assume: ${{ vars.AWS_GITHUB_OIDC_ROLE_ARN }}
+      ecs-cluster: ${{ vars.ECS_CLUSTER }}
+      api-service: ${{ vars.ECS_SERVICE_API_DEV }}
+      web-service: ${{ vars.ECS_SERVICE_WEB_DEV }}
+      api-repository: ${{ vars.ECR_REPOSITORY_API }}
+      web-repository: ${{ vars.ECR_REPOSITORY_WEB }}
+      public-api-url: ${{ vars.PUBLIC_API_URL_DEV }}
+      api-log-group: ${{ vars.API_LOG_GROUP_DEV }}
+      web-log-group: ${{ vars.WEB_LOG_GROUP_DEV }}
+      task-execution-role-arn: ${{ vars.ECS_TASK_EXECUTION_ROLE_ARN }}
+      task-role-arn: ${{ vars.ECS_TASK_ROLE_ARN }}
+    secrets:
+      API_CORS_ORIGIN: ${{ secrets.API_CORS_ORIGIN_DEV }}
+

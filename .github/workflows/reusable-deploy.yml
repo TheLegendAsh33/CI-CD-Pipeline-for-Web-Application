@@ -1,0 +1,248 @@
+name: Reusable ECS Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment-name:
+        description: GitHub environment and deployment stage.
+        required: true
+        type: string
+      aws-region:
+        description: AWS region where ECS and ECR live.
+        required: true
+        type: string
+      aws-role-to-assume:
+        description: IAM role assumed through GitHub OIDC.
+        required: true
+        type: string
+      ecs-cluster:
+        description: ECS cluster name.
+        required: true
+        type: string
+      api-service:
+        description: ECS service name for the API.
+        required: true
+        type: string
+      web-service:
+        description: ECS service name for the frontend.
+        required: true
+        type: string
+      api-repository:
+        description: ECR repository name for the API image.
+        required: true
+        type: string
+      web-repository:
+        description: ECR repository name for the web image.
+        required: true
+        type: string
+      public-api-url:
+        description: Public API URL baked into the frontend image.
+        required: true
+        type: string
+      api-log-group:
+        description: CloudWatch log group for the API task.
+        required: true
+        type: string
+      web-log-group:
+        description: CloudWatch log group for the web task.
+        required: true
+        type: string
+      task-execution-role-arn:
+        description: ECS task execution role ARN.
+        required: true
+        type: string
+      task-role-arn:
+        description: ECS task role ARN.
+        required: true
+        type: string
+    secrets:
+      API_CORS_ORIGIN:
+        description: Allowed origin for the API.
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment-name }}
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ inputs.aws-region }}
+          role-to-assume: ${{ inputs.aws-role-to-assume }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Resolve release image tag
+        id: release
+        shell: bash
+        run: |
+          short_sha="${GITHUB_SHA::7}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            image_tag="${GITHUB_REF_NAME}"
+          elif [[ "${{ inputs.environment-name }}" == "production" ]]; then
+            image_tag="prod-${GITHUB_RUN_NUMBER}-${short_sha}"
+          else
+            image_tag="dev-${GITHUB_RUN_NUMBER}-${short_sha}"
+          fi
+          echo "image_tag=${image_tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build and push API image
+        id: api-image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./apps/api/Dockerfile
+          target: production
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ inputs.api-repository }}:${{ steps.release.outputs.image_tag }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ inputs.api-repository }}:${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ inputs.api-repository }}:latest-${{ inputs.environment-name }}
+          cache-from: type=gha,scope=api-${{ inputs.environment-name }}
+          cache-to: type=gha,mode=max,scope=api-${{ inputs.environment-name }}
+
+      - name: Build and push web image
+        id: web-image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./apps/web/Dockerfile
+          target: production
+          push: true
+          build-args: |
+            VITE_API_BASE_URL=${{ inputs.public-api-url }}
+            VITE_APP_VERSION=${{ steps.release.outputs.image_tag }}
+            VITE_APP_ENVIRONMENT=${{ inputs.environment-name }}
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ inputs.web-repository }}:${{ steps.release.outputs.image_tag }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ inputs.web-repository }}:${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ inputs.web-repository }}:latest-${{ inputs.environment-name }}
+          cache-from: type=gha,scope=web-${{ inputs.environment-name }}
+          cache-to: type=gha,mode=max,scope=web-${{ inputs.environment-name }}
+
+      - name: Scan API image for high and critical findings
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ inputs.api-repository }}:${{ steps.release.outputs.image_tag }}
+          format: sarif
+          output: trivy-api.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Scan web image for high and critical findings
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ inputs.web-repository }}:${{ steps.release.outputs.image_tag }}
+          format: sarif
+          output: trivy-web.sarif
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload container scan results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-api.sarif
+
+      - name: Upload frontend container scan results
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-web.sarif
+
+      - name: Make deployment scripts executable
+        run: chmod +x infra/scripts/*.sh
+
+      - name: Snapshot currently running ECS task definitions
+        id: snapshot
+        run: infra/scripts/deploy-ecs.sh snapshot "${{ inputs.ecs-cluster }}" "${{ inputs.api-service }}" "${{ inputs.web-service }}"
+
+      - name: Prepare task definition templates
+        run: |
+          mkdir -p infra/ecs/generated
+          infra/scripts/prepare-task-def.sh \
+            infra/ecs/api-task-definition.json \
+            infra/ecs/generated/api-task-definition.json \
+            "${{ inputs.aws-region }}" \
+            "${{ inputs.task-execution-role-arn }}" \
+            "${{ inputs.task-role-arn }}" \
+            "${{ inputs.api-log-group }}" \
+            "${{ inputs.environment-name }}-portfolio-api"
+          infra/scripts/prepare-task-def.sh \
+            infra/ecs/web-task-definition.json \
+            infra/ecs/generated/web-task-definition.json \
+            "${{ inputs.aws-region }}" \
+            "${{ inputs.task-execution-role-arn }}" \
+            "${{ inputs.task-role-arn }}" \
+            "${{ inputs.web-log-group }}" \
+            "${{ inputs.environment-name }}-portfolio-web"
+
+      - name: Render API task definition with new image and env vars
+        id: api-task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: infra/ecs/generated/api-task-definition.json
+          container-name: api
+          image: ${{ steps.login-ecr.outputs.registry }}/${{ inputs.api-repository }}:${{ steps.release.outputs.image_tag }}
+          environment-variables: |
+            NODE_ENV=production
+            PORT=4000
+            LOG_LEVEL=info
+            APP_VERSION=${{ steps.release.outputs.image_tag }}
+            CORS_ORIGIN=${{ secrets.API_CORS_ORIGIN }}
+
+      - name: Deploy API task definition
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.api-task-def.outputs.task-definition }}
+          service: ${{ inputs.api-service }}
+          cluster: ${{ inputs.ecs-cluster }}
+          wait-for-service-stability: true
+
+      - name: Render web task definition with new image
+        id: web-task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: infra/ecs/generated/web-task-definition.json
+          container-name: web
+          image: ${{ steps.login-ecr.outputs.registry }}/${{ inputs.web-repository }}:${{ steps.release.outputs.image_tag }}
+
+      - name: Deploy web task definition
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.web-task-def.outputs.task-definition }}
+          service: ${{ inputs.web-service }}
+          cluster: ${{ inputs.ecs-cluster }}
+          wait-for-service-stability: true
+
+      - name: Roll back API service on deployment failure
+        if: failure() && steps.snapshot.outputs.api_previous_task_definition != ''
+        run: |
+          infra/scripts/rollback-ecs.sh \
+            "${{ inputs.ecs-cluster }}" \
+            "${{ inputs.api-service }}" \
+            "${{ steps.snapshot.outputs.api_previous_task_definition }}"
+
+      - name: Roll back web service on deployment failure
+        if: failure() && steps.snapshot.outputs.web_previous_task_definition != ''
+        run: |
+          infra/scripts/rollback-ecs.sh \
+            "${{ inputs.ecs-cluster }}" \
+            "${{ inputs.web-service }}" \
+            "${{ steps.snapshot.outputs.web_previous_task_definition }}"
+

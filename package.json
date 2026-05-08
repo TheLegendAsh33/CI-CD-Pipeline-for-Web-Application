@@ -1,0 +1,25 @@
+{
+  "name": "ci-cd-pipeline-for-web-application",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "npm@10.9.2",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace @portfolio/api\" \"npm run dev --workspace @portfolio/web\"",
+    "build": "npm run build --workspace @portfolio/api && npm run build --workspace @portfolio/web",
+    "lint": "npm run lint --workspace @portfolio/api && npm run lint --workspace @portfolio/web",
+    "test": "npm run test --workspace @portfolio/api && npm run test --workspace @portfolio/web",
+    "test:coverage": "npm run test:coverage --workspace @portfolio/api && npm run test:coverage --workspace @portfolio/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
+

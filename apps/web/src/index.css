@@ -1,0 +1,209 @@
+:root {
+  color-scheme: light;
+  font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  background:
+    radial-gradient(circle at top left, rgba(255, 172, 98, 0.3), transparent 28%),
+    linear-gradient(180deg, #f4efe8 0%, #f7f8fb 55%, #eef2f7 100%);
+  color: #1d2433;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button {
+  font: inherit;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.page-shell {
+  display: grid;
+  gap: 2rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+.hero-panel,
+.status-card {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(29, 36, 51, 0.08);
+  border-radius: 24px;
+  box-shadow: 0 24px 60px rgba(22, 32, 56, 0.1);
+  backdrop-filter: blur(18px);
+}
+
+.hero-panel {
+  overflow: hidden;
+  padding: 2rem;
+  position: relative;
+}
+
+.hero-panel::after {
+  content: "";
+  position: absolute;
+  inset: auto -5rem -5rem auto;
+  width: 12rem;
+  height: 12rem;
+  background: linear-gradient(180deg, rgba(255, 140, 0, 0.16), rgba(7, 76, 129, 0.1));
+  border-radius: 999px;
+}
+
+.eyebrow {
+  margin: 0 0 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-size: 0.75rem;
+  color: #7c4f1c;
+}
+
+.hero-panel h1,
+.status-card h2 {
+  margin: 0;
+  line-height: 1.1;
+}
+
+.hero-panel h1 {
+  font-size: clamp(2.5rem, 5vw, 4.6rem);
+  max-width: 14ch;
+}
+
+.hero-copy {
+  max-width: 68ch;
+  margin: 1rem 0 0;
+  font-size: 1.05rem;
+  color: #394252;
+}
+
+.release-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  color: #4d5563;
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.feature-card {
+  padding: 1.1rem 1rem;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(241, 245, 249, 0.9));
+  border: 1px solid rgba(29, 36, 51, 0.08);
+}
+
+.feature-card h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.status-card {
+  padding: 1.5rem;
+}
+
+.status-card__header {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.refresh-button {
+  border: none;
+  border-radius: 999px;
+  padding: 0.8rem 1.2rem;
+  background: #14345e;
+  color: white;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.refresh-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 28px rgba(20, 52, 94, 0.2);
+}
+
+.status-state {
+  margin-top: 1rem;
+  color: #4d5563;
+}
+
+.status-state--error {
+  color: #b42318;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 0;
+}
+
+.status-grid div {
+  padding: 1rem;
+  border-radius: 16px;
+  background: rgba(237, 242, 247, 0.8);
+}
+
+.status-grid dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6c7688;
+}
+
+.status-grid dd {
+  margin: 0.45rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.capabilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.capability-tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.5rem 0.85rem;
+  background: rgba(255, 157, 66, 0.14);
+  color: #8f4b0c;
+  font-size: 0.92rem;
+}
+
+@media (max-width: 768px) {
+  .page-shell {
+    padding: 1rem 1rem 2rem;
+  }
+
+  .hero-panel,
+  .status-card {
+    padding: 1.25rem;
+  }
+
+  .status-card__header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
